@@ -1,0 +1,3 @@
+{"id": "t-1", "question": "what runs before the app containers start", "relevant": ["concepts/workloads/pods"], "category": "workloads"}
+{"id": "t-2", "question": "expose on each node at a static port", "relevant": ["concepts/services-networking/service"], "category": "networking"}
+{"id": "t-3", "question": "how do I take an etcd snapshot", "relevant": ["tasks/backup-etcd"], "category": "operations"}
