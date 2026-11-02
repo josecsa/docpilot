@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docpilot
+          POSTGRES_PASSWORD: docpilot
+          POSTGRES_DB: docpilot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docpilot"
+          --health-interval 5s --health-retries 10
+    env:
+      DOCPILOT_DATABASE_URL: postgresql://docpilot:docpilot@localhost:5432/docpilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[postgres,dev]"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+
+  # Retrieval quality gate: rebuild the index from the pinned docs and fail if BM25 regresses.
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: make data
+      - run: make eval-bm25
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrieval-results
+          path: results/

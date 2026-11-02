@@ -1,0 +1,33 @@
+# Run `make data` first so data/chunks.jsonl exists.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: docpilot
+      POSTGRES_PASSWORD: docpilot
+      POSTGRES_DB: docpilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docpilot"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DOCPILOT_CHUNKS: /app/data/chunks.jsonl
+      DOCPILOT_DATABASE_URL: postgresql://docpilot:docpilot@db:5432/docpilot
+      HF_HOME: /app/data/hf-cache
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
