@@ -1,0 +1,5 @@
+# Example of a second corpus. No question set yet: search and serve work, eval needs questions.
+name: fastapi
+repo: https://github.com/fastapi/fastapi
+docs_dir: docs/en/docs
+base_url: https://fastapi.tiangolo.com

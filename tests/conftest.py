@@ -36,7 +36,7 @@ def docs_root() -> Path:
 
 @pytest.fixture
 def chunks(docs_root):
-    return build_chunks(docs_root, max_words=40, overlap=10)
+    return build_chunks(docs_root, "https://kubernetes.io/docs", max_words=40, overlap=10)
 
 
 @pytest.fixture

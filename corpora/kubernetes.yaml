@@ -1,0 +1,7 @@
+# Benchmark corpus: the published results and the CI quality gate use this one.
+name: kubernetes
+repo: https://github.com/kubernetes/website
+ref: 380372f60632ed7ce70516ecaaab4710ffb8703a
+docs_dir: content/en/docs
+base_url: https://kubernetes.io/docs
+questions: eval/questions.jsonl

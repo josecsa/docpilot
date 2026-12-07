@@ -1,4 +1,7 @@
-"""Parse Hugo-flavoured Markdown pages (as used by the Kubernetes docs) into plain text."""
+"""Parse Markdown pages into plain text.
+
+Plain Markdown works as is. Hugo shortcodes (Kubernetes, many project sites) are cleaned too.
+"""
 
 from __future__ import annotations
 
@@ -76,17 +79,22 @@ def doc_id_from_path(path: Path, root: Path) -> str:
     return "/".join(parts) or "index"
 
 
-def load_page(path: Path, root: Path, base_url: str = "https://kubernetes.io/docs") -> Page:
+def load_page(path: Path, root: Path, base_url: str = "") -> Page:
     meta, body = split_front_matter(path.read_text(encoding="utf-8", errors="replace"))
     doc_id = doc_id_from_path(path, root)
     title = str(meta.get("title") or doc_id.rsplit("/", 1)[-1].replace("-", " "))
-    url = f"{base_url.rstrip('/')}/{doc_id}/" if doc_id != "index" else f"{base_url}/"
+    if not base_url:
+        url = path.relative_to(root).as_posix()
+    elif doc_id == "index":
+        url = f"{base_url.rstrip('/')}/"
+    else:
+        url = f"{base_url.rstrip('/')}/{doc_id}/"
     return Page(doc_id=doc_id, title=title, text=clean_markdown(body), url=url, meta=meta)
 
 
-def iter_pages(root: Path):
-    for path in sorted(root.rglob("*.md")):
-        page = load_page(path, root)
+def iter_pages(root: Path, base_url: str = ""):
+    for path in sorted([*root.rglob("*.md"), *root.rglob("*.mdx")]):
+        page = load_page(path, root, base_url)
         if page.meta.get("draft") or not page.text:
             continue
         yield page

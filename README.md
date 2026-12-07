@@ -1,8 +1,12 @@
 # docpilot
 
-An assistant that answers technical questions about large documentation sets, cites the exact
-sources, and measures the quality of every answer. It runs on the public
-[Kubernetes documentation](https://kubernetes.io/docs/) (about 1,600 pages).
+An assistant that answers technical questions about any documentation set, cites the exact
+sources, and measures the quality of every answer. Point it at a Git repository or a local
+folder of Markdown and it builds the index; a short YAML file describes each corpus.
+
+The published results use the public [Kubernetes documentation](https://kubernetes.io/docs/)
+(about 1,600 pages) as the benchmark corpus, because it is large, versioned and openly
+licensed. The [FastAPI docs](corpora/fastapi.yaml) are included as a second example.
 
 The project is built **evaluation-first**. Anyone can wire up a "chat with your docs" demo in
 50 lines. The hard part is knowing whether a change makes it better or worse, so every
@@ -49,20 +53,47 @@ flowchart LR
 
 | Folder | What it does |
 |---|---|
-| `src/docpilot/ingest` | Sparse-clones the docs, strips Hugo shortcodes, splits pages by heading, then into overlapping windows |
+| `corpora/` | One YAML per documentation set: repository, docs folder, public URL, pinned commit, question set |
+| `src/docpilot/ingest` | Sparse-clones a corpus, cleans Markdown (Hugo shortcodes included), splits pages by heading, then into overlapping windows |
 | `src/docpilot/retrieval` | BM25 (NumPy, no extra dependency), dense retrieval with an in-memory or pgvector store, hybrid with RRF |
 | `src/docpilot/eval` | Question set loader, MRR / Recall@k / nDCG@k, report and README update |
 | `src/docpilot/api` | FastAPI search endpoint with input validation |
-| `eval/questions.jsonl` | The question set |
+| `eval/questions.jsonl` | The question set for the Kubernetes benchmark |
 | `tests/` | Unit tests, API tests, and pgvector integration tests |
 
 ## Run it
 
 ```bash
 make install   # pip install -e ".[embeddings,postgres,dev]"
-make data      # fetch the docs at a pinned commit and build data/chunks.jsonl
+make data      # fetch the benchmark docs at a pinned commit and build data/chunks.jsonl
 make eval      # score bm25, dense and hybrid, and update this README
 ```
+
+### Your own documentation
+
+Any Markdown docs work. Either describe the corpus in a YAML file:
+
+```yaml
+# corpora/mydocs.yaml
+name: mydocs
+repo: https://github.com/acme/product
+docs_dir: docs
+base_url: https://docs.acme.com   # used for citation links
+ref: <commit>                     # optional, pins the version
+questions: eval/mydocs.jsonl      # optional, needed only for `docpilot eval`
+```
+
+```bash
+make data CORPUS=corpora/mydocs.yaml
+```
+
+or index a local folder directly:
+
+```bash
+docpilot ingest --docs ./my-docs --base-url https://docs.acme.com --out data/chunks.jsonl
+```
+
+Plain Markdown and Hugo-style pages (front matter, shortcodes) are both handled.
 
 Then `make serve` and open `http://127.0.0.1:8000/docs`, or run the full stack with
 PostgreSQL + pgvector using `docker compose up --build`.
@@ -112,8 +143,8 @@ Stack Overflow.
    says it does not know.
 3. **Guardrails:** a test suite of prompt-injection attacks (including instructions hidden
    inside documents) and off-topic questions, with the block rate reported here.
-4. **Agent mode:** when the docs are not enough, search GitHub issues or run
-   `kubectl explain` in a sandbox, always reporting which tool was used.
+4. **Agent mode:** when the docs are not enough, search the project's GitHub issues or run
+   a read-only command in a sandbox, always reporting which tool was used.
 5. **Live demo and write-up.**
 
 ## Data and licence

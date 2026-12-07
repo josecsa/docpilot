@@ -1,38 +1,69 @@
-"""Fetch, clean and chunk documentation."""
+"""Fetch, clean and chunk any Markdown documentation set."""
 
 from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 from docpilot.ingest.chunker import Chunk, chunk_page
 from docpilot.ingest.markdown import iter_pages
 
-K8S_REPO = "https://github.com/kubernetes/website"
-K8S_DOCS_SUBDIR = "content/en/docs"
+
+@dataclass
+class Corpus:
+    """A documentation set: a git repository, the folder that holds its Markdown, and the
+    public URL the pages are served from. See corpora/*.yaml."""
+
+    name: str
+    repo: str
+    docs_dir: str
+    base_url: str
+    ref: str | None = None
+    questions: str | None = None
+
+    @classmethod
+    def load(cls, path: Path) -> Corpus:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        return cls(**data)
 
 
-def fetch_kubernetes_docs(dest: Path, ref: str | None = None) -> Path:
-    """Sparse-clone only the English docs of kubernetes/website (about 25 MB)."""
+def fetch_corpus(corpus: Corpus, dest: Path) -> Path:
+    """Sparse-clone only the docs folder of the corpus repository, pinned to `ref` if set."""
     dest = Path(dest)
     if not (dest / ".git").exists():
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", K8S_REPO, str(dest)],
+            [
+                "git",
+                "clone",
+                "--depth",
+                "1",
+                "--filter=blob:none",
+                "--sparse",
+                corpus.repo,
+                str(dest),
+            ],
             check=True,
         )
         subprocess.run(
-            ["git", "-C", str(dest), "sparse-checkout", "set", K8S_DOCS_SUBDIR], check=True
+            ["git", "-C", str(dest), "sparse-checkout", "set", corpus.docs_dir], check=True
         )
-    if ref:
-        subprocess.run(["git", "-C", str(dest), "fetch", "--depth", "1", "origin", ref], check=True)
+    if corpus.ref:
+        subprocess.run(
+            ["git", "-C", str(dest), "fetch", "--depth", "1", "origin", corpus.ref], check=True
+        )
         subprocess.run(["git", "-C", str(dest), "checkout", "FETCH_HEAD"], check=True)
-    return dest / K8S_DOCS_SUBDIR
+    return dest / corpus.docs_dir
 
 
-def build_chunks(docs_root: Path, max_words: int = 220, overlap: int = 40) -> list[Chunk]:
+def build_chunks(
+    docs_root: Path, base_url: str = "", max_words: int = 220, overlap: int = 40
+) -> list[Chunk]:
     chunks: list[Chunk] = []
-    for page in iter_pages(Path(docs_root)):
+    for page in iter_pages(Path(docs_root), base_url):
         chunks.extend(chunk_page(page, max_words=max_words, overlap=overlap))
     return chunks
 

@@ -82,3 +82,23 @@ def test_chunks_round_trip_through_jsonl(chunks, tmp_path):
     path = tmp_path / "chunks.jsonl"
     save_chunks(chunks, path)
     assert load_chunks(path) == chunks
+
+
+def test_any_markdown_folder_without_base_url(tmp_path):
+    (tmp_path / "guide").mkdir()
+    (tmp_path / "guide" / "setup.md").write_text("# Setup\n\nInstall it with pip.\n")
+    pages = list(iter_pages(tmp_path))
+    assert [p.doc_id for p in pages] == ["guide/setup"]
+    assert pages[0].url == "guide/setup.md"
+
+
+def test_corpus_configs_load():
+    from pathlib import Path
+
+    from docpilot.ingest import Corpus
+
+    root = Path(__file__).resolve().parents[1] / "corpora"
+    names = {Corpus.load(p).name for p in root.glob("*.yaml")}
+    assert {"kubernetes", "fastapi"} <= names
+    k8s = Corpus.load(root / "kubernetes.yaml")
+    assert k8s.ref and k8s.questions == "eval/questions.jsonl"

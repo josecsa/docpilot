@@ -1,4 +1,4 @@
-"""Command line: docpilot fetch | ingest | eval | serve."""
+"""Command line: docpilot fetch | ingest | eval | serve, for any Markdown corpus."""
 
 from __future__ import annotations
 
@@ -11,17 +11,29 @@ from pathlib import Path
 from docpilot.retrieval.dense import DEFAULT_MODEL
 
 
-def cmd_fetch(args) -> None:
-    from docpilot.ingest import fetch_kubernetes_docs
+def _corpus(args):
+    from docpilot.ingest import Corpus
 
-    docs = fetch_kubernetes_docs(Path(args.dest), args.ref)
-    print(f"docs at {docs}")
+    return Corpus.load(Path(args.corpus))
+
+
+def cmd_fetch(args) -> None:
+    from docpilot.ingest import fetch_corpus
+
+    corpus = _corpus(args)
+    docs = fetch_corpus(corpus, Path(args.dest or f"data/{corpus.name}"))
+    print(f"{corpus.name} docs at {docs}")
 
 
 def cmd_ingest(args) -> None:
     from docpilot.ingest import build_chunks, save_chunks
 
-    chunks = build_chunks(Path(args.docs), max_words=args.max_words, overlap=args.overlap)
+    if args.docs:
+        docs, base_url = Path(args.docs), args.base_url
+    else:
+        corpus = _corpus(args)
+        docs, base_url = Path(f"data/{corpus.name}") / corpus.docs_dir, corpus.base_url
+    chunks = build_chunks(docs, base_url, max_words=args.max_words, overlap=args.overlap)
     save_chunks(chunks, Path(args.out))
     pages = len({c.doc_id for c in chunks})
     print(f"{len(chunks)} chunks from {pages} pages -> {args.out}")
@@ -73,13 +85,16 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="docpilot")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("fetch", help="download the Kubernetes docs (sparse git clone)")
-    p.add_argument("--dest", default="data/k8s-website")
-    p.add_argument("--ref", default=None, help="commit to pin, for reproducible results")
+    corpus_help = "corpus config (corpora/*.yaml)"
+    p = sub.add_parser("fetch", help="download a corpus's docs (sparse git clone)")
+    p.add_argument("--corpus", default="corpora/kubernetes.yaml", help=corpus_help)
+    p.add_argument("--dest", default=None, help="default: data/<corpus name>")
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("ingest", help="clean and chunk the docs")
-    p.add_argument("--docs", default="data/k8s-website/content/en/docs")
+    p.add_argument("--corpus", default="corpora/kubernetes.yaml", help=corpus_help)
+    p.add_argument("--docs", default=None, help="any local Markdown folder (overrides --corpus)")
+    p.add_argument("--base-url", default="", help="public URL of --docs, for citations")
     p.add_argument("--out", default="data/chunks.jsonl")
     p.add_argument("--max-words", type=int, default=220)
     p.add_argument("--overlap", type=int, default=40)
